@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "url": "https://cdn.jsdelivr.net/gh/hepengcodes/vitals@master/dist/Vitals-1.0.0.zip",
+  "mirror": "https://raw.githubusercontent.com/hepengcodes/vitals/master/dist/Vitals-1.0.0.zip",
+  "sha256": "14d904664c29390cdc9608952eea297471759166798db8b0ee6e23f8749f2299",
+  "notes": "初版：菜单栏仪表盘 + 液态玻璃面板 + 自动更新",
+  "date": "2026-12-03"
+}

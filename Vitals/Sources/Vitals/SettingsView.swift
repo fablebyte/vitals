@@ -152,6 +152,20 @@ struct SettingsView: View {
                             set: { state.settings.sampleProcesses = $0 }))
                     }
 
+                    section("更新") {
+                        HStack(alignment: .center, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("当前版本 \(UpdateCheck.currentVersion)")
+                                    .font(Typ.sans(11.5))
+                                    .foregroundStyle(Pal.textPrimary)
+                                updateStateLine
+                            }
+                            Spacer(minLength: 8)
+                            updateActionButton
+                        }
+                        .padding(.vertical, 4)
+                    }
+
                     section("启动") {
                         toggleRow("登录时自动启动", detail: LoginItem.isEnabled ? "已写入 LaunchAgent" : "未启用", isOn: Binding(
                             get: { state.settings.launchAtLogin },
@@ -193,6 +207,74 @@ struct SettingsView: View {
                             cornerRadius: 18, scrimTop: 0.40, scrimBottom: 0.58)
         )
         .preferredColorScheme(.light)
+    }
+
+    @ViewBuilder private var updateStateLine: some View {
+        switch state.updateState {
+        case .idle:
+            Text("自动检查：每天启动时")
+                .font(Typ.mono(8.5))
+                .foregroundStyle(Pal.textFaint)
+        case .checking:
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text("正在检查…").font(Typ.mono(8.5)).foregroundStyle(Pal.textTertiary)
+            }
+        case .upToDate:
+            Text("已是最新版本")
+                .font(Typ.mono(8.5))
+                .foregroundStyle(Pal.memory)
+        case .available(let manifest):
+            Text(manifest.notes ?? "发现新版本 \(manifest.version)")
+                .font(Typ.sans(9))
+                .foregroundStyle(Pal.down)
+                .lineLimit(2)
+        case .downloading:
+            Text("正在下载更新…")
+                .font(Typ.mono(8.5))
+                .foregroundStyle(Pal.textTertiary)
+        case .installing:
+            Text("正在安装，应用即将自动重启…")
+                .font(Typ.sans(9))
+                .foregroundStyle(Pal.cpu)
+        case .error(let message):
+            Text(message)
+                .font(Typ.sans(9))
+                .foregroundStyle(Pal.temp)
+                .lineLimit(2)
+        }
+    }
+
+    @ViewBuilder private var updateActionButton: some View {
+        switch state.updateState {
+        case .idle, .upToDate, .error:
+            updateChip(title: state.updateState == .upToDate ? "再次检查" : "检查更新",
+                       tint: Pal.down) { state.checkForUpdates() }
+        case .checking:
+            EmptyView()
+        case .available(let manifest):
+            updateChip(title: "更新到 \(manifest.version)", tint: Pal.memory,
+                       filled: true) { state.installAvailableUpdate() }
+        case .downloading:
+            Text("…").font(Typ.mono(9)).foregroundStyle(Pal.textTertiary)
+        case .installing:
+            EmptyView()
+        }
+    }
+
+    private func updateChip(title: String, tint: Color, filled: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Typ.sans(10, .medium))
+                .foregroundStyle(filled ? Color.white : Pal.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 6)
+                    .fill(filled ? tint : Color.black.opacity(0.06)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var divider: some View {

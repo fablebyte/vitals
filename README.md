@@ -1,17 +1,8 @@
 # Vitals — 菜单栏系统仪表盘
 
-![macOS](https://img.shields.io/badge/macOS-13%2B-black?logo=apple&logoColor=white)
-![Swift](https://img.shields.io/badge/Swift-native-F05138?logo=swift&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+Vitals 是一个原生 macOS 菜单栏监控工具，类似 iStat Menus：常驻菜单栏显示 CPU、内存、网络、磁盘、温度/风扇/功耗等实时指标，点击展开仪表面板，无需任何第三方依赖。
 
-Vitals 是一个原生 macOS 菜单栏监控工具，类似 iStat Menus：常驻菜单栏显示 CPU、内存、网络、磁盘、温度/风扇/功耗等实时指标，点击展开液态玻璃仪表面板，**605 KB、零第三方依赖、无需任何系统权限**。
-
-**纯 Swift + SwiftUI 编写，通过 swiftc 直接编译，不需要 Xcode 工程。**
-
-| 面板 | 传感器 | 菜单栏 |
-|:---:|:---:|:---:|
-| ![](docs/screenshots/panel-cpu.png) | ![](docs/screenshots/panel-sensors.png) | ![](docs/screenshots/menubar.png) |
+**纯 Swift + SwiftUI 编写，通过 SwiftPM 风格目录 + swiftc 直接编译，不需要 Xcode 工程。**
 
 ## 功能
 
@@ -55,10 +46,6 @@ SMC 温度键按机型自动发现并缓存（`~/Library/Preferences` 中按 `hw
 
 ## 构建与安装
 
-直接下载预编译包：[`dist/Vitals-1.0.0.zip`](dist/Vitals-1.0.0.zip)，解压拖入 `/Applications` 即可。
-
-从源码构建：
-
 ```bash
 cd Vitals
 ./build.sh              # 编译 Vitals.app（当前架构）
@@ -79,6 +66,16 @@ open /Applications/Vitals.app
 ```bash
 xattr -dr com.apple.quarantine /Applications/Vitals.app
 ```
+
+## 自动更新与发布流程
+
+应用内置自研更新器：启动时每天静默检查一次（jsDelivr CDN 主源 + raw 兜底），设置页可手动"检查更新"。发现新版本后一键"下载并安装"，SHA256 校验通过后原子替换应用并自动重启。
+
+发布新版本只需三步：
+
+1. 改 `Vitals/Resources/Info.plist` 的 `CFBundleShortVersionString`，`./build.sh` 重新构建
+2. 重新生成 `dist/Vitals-x.y.z.zip` 并计算 SHA256，更新仓库根目录 `update.json`（version / url / sha256 / notes）
+3. `git push` —— 已装用户下次启动时即可收到更新
 
 ## 使用
 

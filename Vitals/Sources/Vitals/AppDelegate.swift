@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         LoginItem.setEnabled(state.settings.launchAtLogin)
         state.start()
+        runUpdateSelfTestIfRequested()
         runSelfTestIfRequested()
     }
 
@@ -466,6 +467,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !settingsUserMoved {
             let targetTop = dashboardPanel.map { $0.frame.maxY } ?? standardTopEdge()
             scheduleSettle(settingsWindow!, top: { targetTop }, followDashboard: true)
+        }
+    }
+
+    // MARK: Update self-tests
+
+    /// `--updatecheck`: hit the real manifest sources and print the verdict.
+    /// `--updateinstall <manifestPath>`: end-to-end install against a local
+    /// manifest (file:// URLs allowed), proving download → verify → swap →
+    /// relaunch without touching the network.
+    private func runUpdateSelfTestIfRequested() {
+        let args = CommandLine.arguments
+        guard args.contains("--updatecheck") || args.contains("--updateinstall") else { return }
+
+        if let path = args.first(where: { $0.hasSuffix(".json") && args.contains("--updateinstall") }) {
+            guard let data = FileManager.default.contents(atPath: path),
+                  let manifest = try? JSONDecoder().decode(UpdateManifest.self, from: data) else {
+                print("selftest updateinstall: bad manifest file"); NSApp.terminate(nil); return
+            }
+            state.debugInjectAvailableUpdate(manifest)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                print("selftest updateinstall: starting install of \(manifest.version)")
+                self?.state.installAvailableUpdate()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                    print("selftest updateinstall final state: \(String(describing: self?.state.updateState))")
+                    NSApp.terminate(nil)
+                }
+            }
+            return
+        }
+
+        // --updatecheck
+        state.checkForUpdates()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            print("selftest updatecheck: \(String(describing: self?.state.updateState))")
+            NSApp.terminate(nil)
         }
     }
 

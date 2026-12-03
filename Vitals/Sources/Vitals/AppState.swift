@@ -14,12 +14,14 @@ final class AppState: ObservableObject {
         }
     }
     @Published var popoverOpen = false
+    @Published private(set) var updateState: UpdateCheck.State = .idle
 
     private let sampler = SystemSampler()
     private let queue = DispatchQueue(label: "vitals.sampling", qos: .utility)
     private var timer: Timer?
     private var ticks = 0
     private var inFlight = false
+    private var inFlightUpdate = false
 
     /// Called after every published snapshot, on the main thread.
     var onSnapshot: (() -> Void)?
@@ -37,6 +39,7 @@ final class AppState: ObservableObject {
     func start() {
         scheduleTimer()
         tick()
+        autoCheckForUpdates()
     }
 
     func stop() {
@@ -79,6 +82,74 @@ final class AppState: ObservableObject {
                 self.history.feed(snap)
                 self.inFlight = false
                 self.onSnapshot?()
+            }
+        }
+    }
+
+    // MARK: Auto-update
+
+    private let lastUpdateCheckKey = "vitals.lastUpdateCheck"
+
+    /// Silent daily check on launch; failures stay invisible.
+    func autoCheckForUpdates() {
+        let last = UserDefaults.standard.object(forKey: lastUpdateCheckKey) as? Date ?? .distantPast
+        guard Date().timeIntervalSince(last) > 86_400 else { return }
+        performUpdateCheck()
+    }
+
+    func checkForUpdates() {
+        performUpdateCheck()
+    }
+
+    private func performUpdateCheck() {
+        guard !inFlightUpdate else { return }
+        inFlightUpdate = true
+        updateState = .checking
+        UpdateCheck.fetchManifest { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.inFlightUpdate = false
+                UserDefaults.standard.set(Date(), forKey: self.lastUpdateCheckKey)
+                switch result {
+                case .success(let manifest):
+                    self.updateState = UpdateCheck.isNewer(manifest.version, than: UpdateCheck.currentVersion)
+                        ? .available(manifest) : .upToDate
+                case .failure(let error):
+                    self.updateState = .error("检查失败：\(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    /// Self-test hook: inject an available update without a version compare.
+    func debugInjectAvailableUpdate(_ manifest: UpdateManifest) {
+        updateState = .available(manifest)
+    }
+
+    func installAvailableUpdate() {
+        guard case .available(let manifest) = updateState else { return }
+        updateState = .downloading
+        queue.async { [weak self] in
+            UpdateCheck.downloadAndVerify(manifest) { result in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    switch result {
+                    case .failure(let error):
+                        self.updateState = .error("下载失败：\(error.localizedDescription)")
+                    case .success(let zip):
+                        self.updateState = .installing
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            UpdateCheck.install(zipURL: zip, expectedVersion: manifest.version) { installResult in
+                                DispatchQueue.main.async {
+                                    if case .failure(let error) = installResult {
+                                        self.updateState = .error("安装失败：\(error.localizedDescription)")
+                                    }
+                                    // Success: the detached relaunch script takes over.
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
