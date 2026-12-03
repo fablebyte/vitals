@@ -1,0 +1,6 @@
+build/
+.modulecache/
+preview/
+probe_tmp/
+.DS_Store
+*.app
